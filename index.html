@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>影音分割與跟讀工具 (同步錄音擴充版)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: #f8f9fa; color: #333; padding: 16px; line-height: 1.5;
+    }
+    .container {
+      max-width: 600px; margin: 0 auto; background: #fff; padding: 16px;
+      border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+    }
+    
+    .header-bar {
+      display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;
+    }
+    .brand-title {
+      display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 1.2rem; color: #0066cc;
+    }
+    .btn-change-media {
+      background: #0066cc; color: #fff; border: none;
+      padding: 8px 16px; border-radius: 20px; font-size: 0.88rem; font-weight: 600; cursor: pointer;
+    }
+
+    .media-preview {
+      margin-bottom: 12px; text-align: center; background: #1a202c;
+      border-radius: 12px; overflow: hidden; min-height: 160px; position: relative;
+      display: flex; align-items: center; justify-content: center;
+    }
+    video { width: 100%; max-height: 320px; display: block; outline: none; cursor: pointer; }
+    canvas { width: 100%; height: 180px; display: block; background: #0f172a; }
+
+    .fullscreen-btn-hint {
+      position: absolute; bottom: 8px; right: 8px; background: rgba(0,0,0,0.6);
+      color: #fff; border: none; padding: 4px 8px; border-radius: 6px;
+      font-size: 0.75rem; cursor: pointer; display: none; z-index: 10;
+    }
+
+    .timeline-container {
+      background: #f8f9fa; border-radius: 12px; padding: 12px; margin-bottom: 12px; border: 1px solid #edf2f7;
+    }
+    .time-display-row {
+      display: flex; justify-content: space-between; font-size: 0.85rem; color: #4a5568; font-weight: 700; margin-bottom: 4px;
+    }
+    .slider-wrapper { position: relative; width: 100%; height: 24px; display: flex; align-items: center; }
+    
+    input[type=range] {
+      -webkit-appearance: none; width: 100%; background: transparent; position: relative; z-index: 2;
+    }
+    input[type=range]:focus { outline: none; }
+    input[type=range]::-webkit-slider-runnable-track {
+      width: 100%; height: 4px; cursor: pointer; background: #cbd5e0; border-radius: 2px;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      height: 18px; width: 18px; border-radius: 50%; background: #0066cc;
+      cursor: pointer; -webkit-appearance: none; margin-top: -7px; box-shadow: 0 0 4px rgba(0,102,204,0.5);
+    }
+    
+    .ticks-layer {
+      position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1;
+    }
+    .tick-mark {
+      position: absolute; top: 2px; width: 2px; height: 8px; background-color: #0066cc; border-radius: 1px;
+    }
+
+    .icon-controls-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px;
+    }
+    .btn-circle {
+      width: 42px; height: 42px; border-radius: 10px; border: none; background: #eef2ff;
+      color: #0066cc; font-size: 1.1rem; display: flex; align-items: center; justify-content: center;
+      cursor: pointer; font-weight: bold;
+    }
+    .btn-circle.btn-primary-play { background: #0066cc; color: #fff; }
+    .btn-circle.btn-danger-icon { background: #ffeef0; color: #d9534f; }
+
+    select.speed-dropdown {
+      height: 42px; border-radius: 10px; border: 1px solid #e2e8f0; background: #fff;
+      padding: 0 10px; font-weight: 600; color: #495057; font-size: 0.9rem; outline: none;
+    }
+
+    .manual-jump-card {
+      background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; margin-bottom: 16px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .jump-row { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; font-weight: 600; color: #4a5568; }
+    .input-jump {
+      flex: 1; padding: 8px 12px; border: 1px solid #cbd5e0; border-radius: 8px; font-size: 0.9rem; outline: none;
+    }
+    .btn-jump {
+      padding: 8px 16px; background: #4a5568; color: #fff; border: none; border-radius: 8px;
+      font-weight: 600; cursor: pointer; font-size: 0.88rem;
+    }
+
+    .segments-list { display: flex; flex-direction: column; gap: 12px; }
+
+    .segment-card {
+      background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.02); transition: border-color 0.2s;
+    }
+    .segment-card.active { border-color: #0066cc; background-color: #f4f8ff; }
+
+    .card-row-1 { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .card-title-group { display: flex; align-items: center; gap: 6px; }
+    .card-title { font-size: 0.95rem; font-weight: 700; color: #2d3748; }
+    .card-duration-tag { font-size: 0.85rem; color: #0066cc; font-weight: 600; }
+
+    .card-row-2 { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .card-time-range { font-size: 0.95rem; font-weight: 700; color: #4a5568; }
+
+    .loop-control-box { display: flex; align-items: center; gap: 4px; }
+    .btn-loop-num {
+      border: 1px solid #cbd5e0; background: #f8fafc; padding: 3px 10px; font-size: 0.82rem;
+      border-radius: 6px; cursor: pointer; font-weight: 600; color: #4a5568; transition: all 0.2s;
+    }
+    .btn-loop-num.active {
+      background-color: #ffeb3b !important;
+      color: #d32f2f !important;
+      border-color: #fbc02d !important;
+      font-weight: bold;
+    }
+
+    .segment-player-controls { display: flex; gap: 4px; }
+    .btn-seg-ctrl {
+      background: #ffffff; border: 1px solid #cbd5e0; border-radius: 6px;
+      padding: 3px 8px; font-size: 0.82rem; cursor: pointer; color: #2d3748;
+    }
+
+    .card-row-actions {
+      display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap;
+    }
+    .btn-group-left { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .btn-group-right { display: flex; align-items: center; gap: 6px; }
+
+    .btn-action {
+      border: none; padding: 6px 10px; border-radius: 6px; font-size: 0.8rem;
+      font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; color: #fff;
+    }
+    .btn-export-seg { background-color: #6f42c1; }
+    .btn-shadow { background-color: #28a745; }
+    .btn-sync { background-color: #fd7e14; } /* 新增同步按鈕橘色主題 */
+    .btn-play-rec { background-color: #17a2b8; }
+    .btn-export-rec { background-color: #20c997; }
+    .btn-delete-seg { background-color: #d9534f; color: #fff; }
+    .btn-action:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .shadow-status-tag { font-size: 0.8rem; color: #d9534f; font-weight: bold; animation: blink 1s infinite; display: none; }
+    @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
+
+    .modal-overlay {
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0, 0, 0, 0.6); display: none;
+      justify-content: center; align-items: center; z-index: 9999; padding: 20px;
+    }
+    .modal-overlay.active { display: flex; }
+    .modal-content { background: #fff; padding: 20px; border-radius: 12px; max-width: 400px; width: 100%; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <div class="header-bar">
+    <div class="brand-title">📎 MEDIA CUTTER</div>
+    <button class="btn-change-media" id="btnSelectFile">更換媒體</button>
+    <input type="file" id="mediaInput" accept="video/*,audio/*" style="display: none;">
+  </div>
+
+  <div class="media-preview" id="mediaContainer">
+    <p style="color:#a0aec0; padding:20px; font-size:0.9rem;" id="emptyHint">請點擊右上方「更換媒體」選擇影片或聲音檔案</p>
+    <button class="fullscreen-btn-hint" id="btnFullscreenHint">⛶ 全螢幕</button>
+  </div>
+
+  <div class="timeline-container" id="controlPanel" style="display: none;">
+    <div class="time-display-row">
+      <span id="lblCurrentTime">00:00.0</span>
+      <span id="lblTotalDuration">00:00.0</span>
+    </div>
+
+    <div class="slider-wrapper">
+      <div class="ticks-layer" id="ticksLayer"></div>
+      <input type="range" id="seekBar" min="0" value="0" step="0.1">
+    </div>
+
+    <div class="icon-controls-bar">
+      <button class="btn-circle" id="btnRewind" title="回到起點">《《</button>
+      <button class="btn-circle btn-primary-play" id="btnMainPlay" title="播放/暫停">▶</button>
+      <select class="speed-dropdown" id="speedSelect">
+        <option value="0.5">0.5x</option>
+        <option value="1.0" selected>1.0x</option>
+        <option value="1.25">1.25x</option>
+        <option value="1.5">1.5x</option>
+      </select>
+      <button class="btn-circle" id="btnAddSplit" title="新增分割點">＋</button>
+      <button class="btn-circle btn-danger-icon" id="btnResetSplits" title="清空分割點">✖</button>
+    </div>
+  </div>
+
+  <div class="manual-jump-card" id="manualCard" style="display: none;">
+    <div class="jump-row">
+      <span>精確跳轉：</span>
+      <input type="text" class="input-jump" id="txtJumpTime" placeholder="秒數 或 MM:SS">
+      <button class="btn-jump" id="btnDoJump">跳轉</button>
+    </div>
+  </div>
+
+  <div id="segmentSection" style="display: none;">
+    <div id="segmentsContainer" class="segments-list"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="micGuideModal">
+  <div class="modal-content">
+    <h3 style="color:#d9534f; margin-bottom:10px;">🎙️ 麥克風授權提示</h3>
+    <p style="font-size:0.9rem; color:#4a5568; margin-bottom:15px;">
+      若在 iPhone / Safari 上無法錄音，請至 iPhone「設定」>「Safari」>「麥克風」選擇「允許」。
+    </p>
+    <button id="btnRetryMic" style="width:100%; padding:10px; background:#28a745; color:#fff; border:none; border-radius:6px; cursor:pointer; font-weight:600;">重新發起授權</button>
+  </div>
+</div>
+
+<script>
+  const btnSelectFile = document.getElementById('btnSelectFile');
+  const mediaInput = document.getElementById('mediaInput');
+  const mediaContainer = document.getElementById('mediaContainer');
+  const btnFullscreenHint = document.getElementById('btnFullscreenHint');
+  const controlPanel = document.getElementById('controlPanel');
+  const manualCard = document.getElementById('manualCard');
+  const segmentSection = document.getElementById('segmentSection');
+  const seekBar = document.getElementById('seekBar');
+  const ticksLayer = document.getElementById('ticksLayer');
+  const lblCurrentTime = document.getElementById('lblCurrentTime');
+  const lblTotalDuration = document.getElementById('lblTotalDuration');
+  const btnMainPlay = document.getElementById('btnMainPlay');
+  const btnRewind = document.getElementById('btnRewind');
+  const speedSelect = document.getElementById('speedSelect');
+  const btnAddSplit = document.getElementById('btnAddSplit');
+  const btnResetSplits = document.getElementById('btnResetSplits');
+  const btnDoJump = document.getElementById('btnDoJump');
+  const segmentsContainer = document.getElementById('segmentsContainer');
+  const txtJumpTime = document.getElementById('txtJumpTime');
+  const micGuideModal = document.getElementById('micGuideModal');
+  const btnRetryMic = document.getElementById('btnRetryMic');
+
+  let mediaElement = null;
+  let canvasElement = null;
+  let canvasCtx = null;
+  let audioCtx = null;
+  let analyser = null;
+  let audioSource = null;
+  let animationFrameId = null;
+
+  let isVideoType = false;
+  let splitPoints = [];
+  let loopConfigs = {}; 
+  let activeLoop = null;
+  let isShadowRecording = false;
+  let isSegmentExporting = false;
+
+  let micStream = null;
+  let shadowRecorder = null;
+  let shadowChunks = [];
+  let lastShadowAudioBlob = null;
+  let playbackAudio = null;
+  let currentRecordingIndex = null;
+
+  function getSupportedMimeType() {
+    const types = [
+      'audio/mp4',
+      'audio/aac',
+      'audio/webm;codecs=opus',
+      'audio/webm',
+      'audio/ogg'
+    ];
+    for (let t of types) {
+      if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) {
+        return t;
+      }
+    }
+    return '';
+  }
+
+  function unlockAudioContext() {
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+  }
+
+  btnSelectFile.addEventListener('click', () => { 
+    unlockAudioContext();
+    mediaInput.click(); 
+  });
+
+  mediaInput.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    isVideoType = file.type.startsWith('video');
+    const fileURL = URL.createObjectURL(file);
+
+    if (animationFrameId) cancelAnimationFrame(animationFrameId);
+    mediaContainer.innerHTML = '';
+
+    if (isVideoType) {
+      mediaElement = document.createElement('video');
+      mediaElement.controls = false;
+      mediaElement.playsInline = true;
+      mediaElement.src = fileURL;
+      mediaContainer.appendChild(mediaElement);
+
+      btnFullscreenHint.style.display = 'block';
+      mediaContainer.appendChild(btnFullscreenHint);
+
+      mediaElement.addEventListener('click', toggleFullscreen);
+      btnFullscreenHint.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        toggleFullscreen();
+      });
+
+    } else {
+      btnFullscreenHint.style.display = 'none';
+      mediaElement = document.createElement('audio');
+      mediaElement.src = fileURL;
+
+      canvasElement = document.createElement('canvas');
+      canvasElement.width = 600;
+      canvasElement.height = 180;
+      mediaContainer.appendChild(canvasElement);
+      canvasCtx = canvasElement.getContext('2d');
+
+      setupAudioVisualizer();
+    }
+
+    mediaElement.onloadedmetadata = () => {
+      splitPoints = [];
+      loopConfigs = {};
+      activeLoop = null;
+      seekBar.max = mediaElement.duration;
+      lblTotalDuration.innerText = formatTime(mediaElement.duration);
+      controlPanel.style.display = 'block';
+      manualCard.style.display = 'flex';
+      segmentSection.style.display = 'block';
+      updateSegments();
+    };
+
+    mediaElement.ontimeupdate = () => {
+      if (!mediaElement) return;
+      seekBar.value = mediaElement.currentTime;
+      lblCurrentTime.innerText = formatTime(mediaElement.currentTime);
+      checkLoopLogic();
+    };
+  });
+
+  function toggleFullscreen() {
+    if (!mediaElement || !isVideoType) return;
+    if (!document.fullscreenElement && !mediaElement.webkitDisplayingFullscreen) {
+      if (mediaElement.requestFullscreen) mediaElement.requestFullscreen();
+      else if (mediaElement.webkitEnterFullscreen) mediaElement.webkitEnterFullscreen();
+    } else {
+      if (document.exitFullscreen) document.exitFullscreen();
+    }
+  }
+
+  function setupAudioVisualizer() {
+    if (audioCtx) audioCtx.close();
+    
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 128;
+
+    audioSource = audioCtx.createMediaElementSource(mediaElement);
+    audioSource.connect(analyser);
+    analyser.connect(audioCtx.destination);
+
+    drawSpectrum();
+  }
+
+  function drawSpectrum() {
+    if (!canvasCtx || !analyser) return;
+
+    const bufferLength = analyser.frequencyBinCount;
+    const dataArray = new Uint8Array(bufferLength);
+
+    const draw = () => {
+      animationFrameId = requestAnimationFrame(draw);
+      analyser.getByteFrequencyData(dataArray);
+
+      canvasCtx.fillStyle = '#0f172a';
+      canvasCtx.fillRect(0, 0, canvasElement.width, canvasElement.height);
+
+      const barWidth = (canvasElement.width / bufferLength) * 1.5;
+      let x = 0;
+
+      for (let i = 0; i < bufferLength; i++) {
+        const barHeight = (dataArray[i] / 255) * canvasElement.height;
+
+        const gradient = canvasCtx.createLinearGradient(0, canvasElement.height, 0, 0);
+        gradient.addColorStop(0, '#3b82f6');
+        gradient.addColorStop(0.5, '#ec4899');
+        gradient.addColorStop(1, '#eab308');
+
+        canvasCtx.fillStyle = gradient;
+        canvasCtx.fillRect(x, canvasElement.height - barHeight, barWidth - 2, barHeight);
+
+        x += barWidth + 1;
+      }
+    };
+
+    draw();
+  }
+
+  btnMainPlay.addEventListener('click', () => {
+    if (!mediaElement) return;
+    unlockAudioContext();
+
+    if (mediaElement.paused) {
+      mediaElement.play();
+      btnMainPlay.innerText = '⏸';
+    } else {
+      mediaElement.pause();
+      btnMainPlay.innerText = '▶';
+    }
+  });
+
+  btnRewind.addEventListener('click', () => {
+    if (mediaElement) mediaElement.currentTime = 0;
+  });
+
+  seekBar.addEventListener('input', () => {
+    if (mediaElement) mediaElement.currentTime = parseFloat(seekBar.value);
+  });
+
+  speedSelect.addEventListener('change', (e) => {
+    if (mediaElement) mediaElement.playbackRate = parseFloat(e.target.value);
+  });
+
+  btnDoJump.addEventListener('click', () => {
+    if (!mediaElement) return;
+    const val = txtJumpTime.value.trim();
+    if (!val) return;
+
+    let targetTime = 0;
+    if (val.includes(':')) {
+      const parts = val.split(':');
+      targetTime = parseFloat(parts[0]) * 60 + parseFloat(parts[1]);
+    } else {
+      targetTime = parseFloat(val);
+    }
+
+    if (!isNaN(targetTime) && targetTime >= 0 && targetTime <= mediaElement.duration) {
+      mediaElement.currentTime = targetTime;
+    } else {
+      alert('請輸入有效的時間（秒數或 MM:SS）');
+    }
+  });
+
+  function addSplitPointAtCurrent() {
+    if (!mediaElement) return;
+    const cur = parseFloat(mediaElement.currentTime.toFixed(2));
+    if (cur > 0.1 && cur < mediaElement.duration - 0.1 && !splitPoints.includes(cur)) {
+      splitPoints.push(cur);
+      splitPoints.sort((a, b) => a - b);
+      updateSegments();
+    }
+  }
+  btnAddSplit.addEventListener('click', addSplitPointAtCurrent);
+
+  function resetAllSplits() {
+    if (confirm('確定重置所有分割點嗎？')) {
+      splitPoints = [];
+      loopConfigs = {};
+      activeLoop = null;
+      updateSegments();
+    }
+  }
+  btnResetSplits.addEventListener('click', resetAllSplits);
+
+  function updateSegments() {
+    if (!mediaElement) return;
+
+    ticksLayer.innerHTML = '';
+    splitPoints.forEach(p => {
+      const pct = (p / mediaElement.duration) * 100;
+      const tick = document.createElement('div');
+      tick.className = 'tick-mark';
+      tick.style.left = `${pct}%`;
+      ticksLayer.appendChild(tick);
+    });
+
+    segmentsContainer.innerHTML = '';
+    const fullPoints = [0, ...splitPoints, mediaElement.duration];
+
+    for (let i = 0; i < fullPoints.length - 1; i++) {
+      const start = fullPoints[i];
+      const end = fullPoints[i + 1];
+      const duration = end - start;
+      const selectedLoop = loopConfigs[i];
+
+      const card = document.createElement('div');
+      card.className = 'segment-card';
+      card.id = `seg-card-${i}`;
+
+      card.innerHTML = `
+        <div class="card-row-1">
+          <div class="card-title-group">
+            <span class="card-title">片段 ${i + 1}</span>
+            <span class="card-duration-tag">(長度: ${formatTime(duration)})</span>
+          </div>
+          <div class="loop-control-box">
+            <button class="btn-loop-num ${selectedLoop === 2 ? 'active' : ''}" onclick="toggleLoopConfig(${i}, 2)">2</button>
+            <button class="btn-loop-num ${selectedLoop === 3 ? 'active' : ''}" onclick="toggleLoopConfig(${i}, 3)">3</button>
+            <button class="btn-loop-num ${selectedLoop === 4 ? 'active' : ''}" onclick="toggleLoopConfig(${i}, 4)">4</button>
+          </div>
+        </div>
+
+        <div class="card-row-2">
+          <div class="card-time-range">${formatTime(start)} - ${formatTime(end)}</div>
+          <div class="segment-player-controls">
+            <button class="btn-seg-ctrl" onclick="playSegment(${start}, ${end}, ${i})" title="播放此段落">▶️</button>
+            <button class="btn-seg-ctrl" onclick="pauseSegment()" title="暫停">⏸️</button>
+            <button class="btn-seg-ctrl" onclick="stopSegment(${start})" title="停止並回到起點">⏹️</button>
+          </div>
+        </div>
+
+        <div class="card-row-actions">
+          <div class="btn-group-left">
+            <span class="shadow-status-tag" id="shadow-tag-${i}">🎤 正在錄音...</span>
+            <button class="btn-action btn-shadow" onclick="playSegment(${start}, ${end}, ${i}, true, false)">🎙️ 跟讀</button>
+            <button class="btn-action btn-sync" onclick="playSegment(${start}, ${end}, ${i}, false, true)">🎤 同步</button>
+            <button class="btn-action btn-shadow" id="btn-finish-${i}" onclick="finishShadowRecording(${i})" style="display:none; background:#fd7e14;">✅ 完成錄音</button>
+            <button class="btn-action btn-play-rec" onclick="playLastShadowRecording()" ${!lastShadowAudioBlob ? 'disabled' : ''}>▶️ 播放錄音</button>
+            <button class="btn-action btn-export-rec" onclick="exportLastShadowRecording()" ${!lastShadowAudioBlob ? 'disabled' : ''}>💾 匯出錄音</button>
+          </div>
+        </div>
+
+        <div class="card-row-actions" style="margin-top: 6px;">
+          <button class="btn-action btn-export-seg" onclick="exportSegmentAudio(${start}, ${end}, ${i+1})">💾 匯出段落</button>
+          <div class="btn-group-right">
+            ${i > 0 ? `<button class="btn-action btn-delete-seg" onclick="confirmDeleteSplit(${i-1}, ${i+1})">✖ 刪除片段</button>` : ''}
+          </div>
+        </div>
+      `;
+
+      segmentsContainer.appendChild(card);
+    }
+  }
+
+  window.toggleLoopConfig = function(index, count) {
+    if (loopConfigs[index] === count) delete loopConfigs[index];
+    else loopConfigs[index] = count;
+    updateSegments();
+  };
+
+  window.confirmDeleteSplit = function(splitIndex, segmentNum) {
+    if (confirm(`確定要刪除「片段 ${segmentNum}」的分割點嗎？`)) {
+      splitPoints.splice(splitIndex, 1);
+      activeLoop = null;
+      updateSegments();
+    }
+  };
+
+  // 擴充 playSegment 支援 isSyncMode (同步錄音模式)
+  window.playSegment = async function(start, end, index, isShadowMode = false, isSyncMode = false) {
+    if (!mediaElement || isSegmentExporting) return;
+    unlockAudioContext();
+
+    activeLoop = { start, end, index, currentCount: 0, isShadowMode, isSyncMode };
+
+    document.querySelectorAll('.segment-card').forEach(c => c.classList.remove('active'));
+    const card = document.getElementById(`seg-card-${index}`);
+    if (card) card.classList.add('active');
+
+    if (isSyncMode) {
+      // 同步模式：先啟動錄音，錄音啟動成功後即刻開始播放
+      const success = await startShadowRecording(index);
+      if (success) {
+        mediaElement.currentTime = start;
+        mediaElement.play();
+        btnMainPlay.innerText = '⏸';
+      }
+    } else {
+      // 一般播放 / 跟讀模式
+      mediaElement.currentTime = start;
+      mediaElement.play();
+      btnMainPlay.innerText = '⏸';
+    }
+  };
+
+  window.pauseSegment = function() {
+    if (mediaElement) {
+      mediaElement.pause();
+      btnMainPlay.innerText = '▶';
+    }
+  };
+
+  window.stopSegment = function(start) {
+    if (mediaElement) {
+      mediaElement.pause();
+      mediaElement.currentTime = start;
+      btnMainPlay.innerText = '▶';
+      if (isShadowRecording) {
+        finishShadowRecording(currentRecordingIndex);
+      }
+      activeLoop = null;
+      document.querySelectorAll('.segment-card').forEach(c => c.classList.remove('active'));
+    }
+  };
+
+  function checkLoopLogic() {
+    if (!activeLoop || !mediaElement || isSegmentExporting) return;
+    if (mediaElement.currentTime >= activeLoop.end) {
+      const maxLoop = loopConfigs[activeLoop.index];
+
+      if (activeLoop.isSyncMode) {
+        // 同步錄音模式播完：暫停媒體，並自動停止錄音
+        mediaElement.pause();
+        btnMainPlay.innerText = '▶';
+        finishShadowRecording(activeLoop.index);
+        activeLoop = null;
+        document.querySelectorAll('.segment-card').forEach(c => c.classList.remove('active'));
+      } else if (activeLoop.isShadowMode) {
+        // 傳統跟讀模式播完：暫停媒體，開始錄音
+        mediaElement.pause();
+        startShadowRecording(activeLoop.index);
+      } else {
+        // 一般循環邏輯
+        if (maxLoop === undefined) {
+          mediaElement.currentTime = activeLoop.start;
+        } else {
+          activeLoop.currentCount++;
+          if (activeLoop.currentCount < maxLoop) {
+            mediaElement.currentTime = activeLoop.start;
+          } else {
+            mediaElement.pause();
+            btnMainPlay.innerText = '▶';
+            activeLoop = null;
+            document.querySelectorAll('.segment-card').forEach(c => c.classList.remove('active'));
+          }
+        }
+      }
+    }
+  }
+
+  window.exportSegmentAudio = async function(start, end, segNumber) {
+    if (!mediaElement || isSegmentExporting || isShadowRecording) return;
+    
+    const streamFunc = mediaElement.captureStream || mediaElement.mozCaptureStream;
+    if (!streamFunc) {
+      alert('受限於 iOS Safari 系統安全限制，iPhone 暫不支援將影片/音訊直接切割匯出為新檔案。您依然可以使用「跟讀」與「跟讀錄音匯出」功能！');
+      return;
+    }
+
+    isSegmentExporting = true;
+    const originalRate = mediaElement.playbackRate;
+    mediaElement.pause();
+    mediaElement.playbackRate = 1.0;
+    mediaElement.currentTime = start;
+
+    let stream = streamFunc.call(mediaElement);
+    const recordedChunks = [];
+    const mimeType = getSupportedMimeType();
+    const options = mimeType ? { mimeType } : {};
+    
+    const recorder = new MediaRecorder(stream, options);
+
+    recorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+    };
+
+    recorder.onstop = () => {
+      const ext = mimeType.includes('mp4') ? 'mp4' : (isVideoType ? 'webm' : 'weba');
+      const blob = new Blob(recordedChunks, { type: mimeType || 'audio/mp4' });
+      const url = URL.createObjectURL(blob);
+      
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `片段_${segNumber}_(${formatTime(start)}-${formatTime(end)}).${ext}`;
+      a.click();
+      
+      setTimeout(() => URL.revokeObjectURL(url), 100);
+      isSegmentExporting = false;
+      mediaElement.playbackRate = originalRate;
+    };
+
+    recorder.start();
+    await mediaElement.play();
+
+    const checkEnd = setInterval(() => {
+      if (mediaElement.currentTime >= end || mediaElement.ended) {
+        clearInterval(checkEnd);
+        mediaElement.pause();
+        if (recorder.state !== 'inactive') recorder.stop();
+      }
+    }, 30);
+  };
+
+  // 錄音啟動函數 (返回 Boolean 代表啟動成功與否)
+  async function startShadowRecording(index) {
+    currentRecordingIndex = index;
+    isShadowRecording = true;
+    shadowChunks = [];
+
+    const tag = document.getElementById(`shadow-tag-${index}`);
+    const btnFinish = document.getElementById(`btn-finish-${index}`);
+    if (tag) tag.style.display = 'inline';
+    if (btnFinish) btnFinish.style.display = 'inline-flex';
+
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      
+      const mimeType = getSupportedMimeType();
+      const options = mimeType ? { mimeType } : {};
+      
+      shadowRecorder = new MediaRecorder(micStream, options);
+      shadowRecorder.ondataavailable = (e) => { 
+        if (e.data && e.data.size > 0) shadowChunks.push(e.data); 
+      };
+      
+      shadowRecorder.onstop = () => {
+        lastShadowAudioBlob = new Blob(shadowChunks, { type: mimeType || 'audio/mp4' });
+        updateSegments();
+      };
+      
+      shadowRecorder.start();
+      return true;
+    } catch (err) {
+      finishShadowRecording(index);
+      micGuideModal.classList.add('active');
+      return false;
+    }
+  }
+
+  window.finishShadowRecording = function(index) {
+    if (shadowRecorder && shadowRecorder.state !== 'inactive') shadowRecorder.stop();
+    stopMicStream();
+    isShadowRecording = false;
+    updateSegments();
+  };
+
+  function stopMicStream() {
+    if (micStream) {
+      micStream.getTracks().forEach(track => track.stop());
+      micStream = null;
+    }
+  }
+
+  window.playLastShadowRecording = function() {
+    if (!lastShadowAudioBlob) return;
+    if (playbackAudio) playbackAudio.pause();
+    const url = URL.createObjectURL(lastShadowAudioBlob);
+    playbackAudio = new Audio(url);
+    playbackAudio.play();
+  };
+
+  window.exportLastShadowRecording = function() {
+    if (!lastShadowAudioBlob) return;
+    const url = URL.createObjectURL(lastShadowAudioBlob);
+    const a = document.createElement('a');
+    a.href = url;
+    const mimeType = getSupportedMimeType();
+    const ext = mimeType.includes('mp4') ? 'm4a' : 'webm';
+    a.download = `跟讀錄音_${Date.now()}.${ext}`;
+    a.click();
+  };
+
+  btnRetryMic.addEventListener('click', () => {
+    micGuideModal.classList.remove('active');
+    if (currentRecordingIndex !== null) startShadowRecording(currentRecordingIndex);
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && isShadowRecording) finishShadowRecording(currentRecordingIndex);
+  });
+  window.addEventListener('beforeunload', stopMicStream);
+
+  function formatTime(sec) {
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    const ms = Math.floor((sec % 1) * 10);
+    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}.${ms}`;
+  }
+</script>
+
+</body>
+</html>
