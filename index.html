@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>影音分割與跟讀工具 (同步錄音擴充版)</title>
+  <title>影音分割與跟讀工具 (同步錄音音質優化版)</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -142,7 +142,7 @@
     }
     .btn-export-seg { background-color: #6f42c1; }
     .btn-shadow { background-color: #28a745; }
-    .btn-sync { background-color: #fd7e14; } /* 新增同步按鈕橘色主題 */
+    .btn-sync { background-color: #fd7e14; }
     .btn-play-rec { background-color: #17a2b8; }
     .btn-export-rec { background-color: #20c997; }
     .btn-delete-seg { background-color: #d9534f; color: #fff; }
@@ -562,7 +562,6 @@
     }
   };
 
-  // 擴充 playSegment 支援 isSyncMode (同步錄音模式)
   window.playSegment = async function(start, end, index, isShadowMode = false, isSyncMode = false) {
     if (!mediaElement || isSegmentExporting) return;
     unlockAudioContext();
@@ -574,15 +573,14 @@
     if (card) card.classList.add('active');
 
     if (isSyncMode) {
-      // 同步模式：先啟動錄音，錄音啟動成功後即刻開始播放
-      const success = await startShadowRecording(index);
+      // 傳入 isSyncMode = true 以停用干擾高音質的 DSP 降噪/迴音消除演算法
+      const success = await startShadowRecording(index, true);
       if (success) {
         mediaElement.currentTime = start;
         mediaElement.play();
         btnMainPlay.innerText = '⏸';
       }
     } else {
-      // 一般播放 / 跟讀模式
       mediaElement.currentTime = start;
       mediaElement.play();
       btnMainPlay.innerText = '⏸';
@@ -615,18 +613,15 @@
       const maxLoop = loopConfigs[activeLoop.index];
 
       if (activeLoop.isSyncMode) {
-        // 同步錄音模式播完：暫停媒體，並自動停止錄音
         mediaElement.pause();
         btnMainPlay.innerText = '▶';
         finishShadowRecording(activeLoop.index);
         activeLoop = null;
         document.querySelectorAll('.segment-card').forEach(c => c.classList.remove('active'));
       } else if (activeLoop.isShadowMode) {
-        // 傳統跟讀模式播完：暫停媒體，開始錄音
         mediaElement.pause();
-        startShadowRecording(activeLoop.index);
+        startShadowRecording(activeLoop.index, false);
       } else {
-        // 一般循環邏輯
         if (maxLoop === undefined) {
           mediaElement.currentTime = activeLoop.start;
         } else {
@@ -697,8 +692,8 @@
     }, 30);
   };
 
-  // 錄音啟動函數 (返回 Boolean 代表啟動成功與否)
-  async function startShadowRecording(index) {
+  // 錄音啟動函數：新增高音質音訊參數配置
+  async function startShadowRecording(index, isSyncMode = false) {
     currentRecordingIndex = index;
     isShadowRecording = true;
     shadowChunks = [];
@@ -709,10 +704,23 @@
     if (btnFinish) btnFinish.style.display = 'inline-flex';
 
     try {
-      micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // 依據是否為同步模式，動態設定麥克風參數
+      const audioConstraints = isSyncMode ? {
+        echoCancellation: false,  // 關閉迴音消除，避免人聲被演算法抹去
+        noiseSuppression: false,  // 關閉自動降噪，保持聲波完整
+        autoGainControl: false,   // 關閉自動增益
+        sampleRate: 48000         // 請求 48kHz 高採樣率
+      } : {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true
+      };
+
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
       
       const mimeType = getSupportedMimeType();
-      const options = mimeType ? { mimeType } : {};
+      // 在支援的瀏覽器中指定更高的錄音位元率 (128 kbps)
+      const options = mimeType ? { mimeType, audioBitsPerSecond: 128000 } : {};
       
       shadowRecorder = new MediaRecorder(micStream, options);
       shadowRecorder.ondataavailable = (e) => { 
@@ -768,7 +776,7 @@
 
   btnRetryMic.addEventListener('click', () => {
     micGuideModal.classList.remove('active');
-    if (currentRecordingIndex !== null) startShadowRecording(currentRecordingIndex);
+    if (currentRecordingIndex !== null) startShadowRecording(currentRecordingIndex, false);
   });
 
   document.addEventListener('visibilitychange', () => {
